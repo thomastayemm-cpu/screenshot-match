@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { placeInvoice } from "./edits";
 import { today } from "./format";
 import { computeSummary, normalizeOrder, type Summary } from "./matching";
 import { createSampleData } from "./sample";
@@ -28,6 +29,8 @@ export type NewInvoice = Pick<
   "invoiceNumber" | "order" | "customer" | "email" | "amount" | "due"
 >;
 
+export type InvoiceEdit = NewInvoice;
+
 interface Store {
   /** False until the browser's saved data has been loaded. */
   ready: boolean;
@@ -35,7 +38,12 @@ interface Store {
   summary: Summary;
   postExpected: (input: ExpectedInput) => "added" | "replaced";
   deleteExpected: (id: string) => void;
-  addInvoice: (input: NewInvoice) => { invoice: Invoice; summary: Summary };
+  /** An invoice for an order that already has one replaces it. */
+  addInvoice: (input: NewInvoice) => { invoice: Invoice; summary: Summary; replaced: Invoice[] };
+  /** Saves edits to an invoice, reopens it for matching and returns the new numbers. */
+  updateInvoice: (id: string, input: InvoiceEdit) => Summary;
+  /** Saves edits to an expected entry, reopens it and returns the new numbers. */
+  updateExpected: (id: string, input: ExpectedInput) => Summary;
   deleteInvoice: (id: string) => void;
   setReviewed: (kind: "invoice" | "no_invoice", id: string, reviewed: boolean) => void;
   reset: () => void;
@@ -121,11 +129,54 @@ export function NvoiceProvider({ children }: { children: ReactNode }) {
         received: day,
         reviewed: false,
       };
-      setData((current) => ({ ...current, invoices: [...current.invoices, invoice] }));
+      setData((current) => ({
+        ...current,
+        invoices: placeInvoice(current.invoices, invoice).invoices,
+      }));
+      const placed = placeInvoice(data.invoices, invoice);
       return {
         invoice,
-        summary: computeSummary({ ...data, invoices: [...data.invoices, invoice] }),
+        summary: computeSummary({ ...data, invoices: placed.invoices }),
+        replaced: placed.replaced,
       };
+    },
+    [data],
+  );
+
+  const updateInvoice = useCallback<Store["updateInvoice"]>(
+    (id, input) => {
+      const apply = (current: AppData): AppData => ({
+        ...current,
+        invoices: current.invoices.map((row) =>
+          row.id === id ? { ...row, ...input, reviewed: false } : row,
+        ),
+      });
+      setData(apply);
+      return computeSummary(apply(data));
+    },
+    [data],
+  );
+
+  const updateExpected = useCallback<Store["updateExpected"]>(
+    (id, input) => {
+      const apply = (current: AppData): AppData => ({
+        ...current,
+        expected: current.expected.map((row) =>
+          row.id === id
+            ? {
+                ...row,
+                order: input.order.trim(),
+                customer: input.customer.trim(),
+                email: input.email,
+                amount: input.amount,
+                due: input.due,
+                noInvoiceReviewed: false,
+              }
+            : row,
+        ),
+      });
+      setData(apply);
+      return computeSummary(apply(data));
     },
     [data],
   );
@@ -163,6 +214,8 @@ export function NvoiceProvider({ children }: { children: ReactNode }) {
       postExpected,
       deleteExpected,
       addInvoice,
+      updateInvoice,
+      updateExpected,
       deleteInvoice,
       setReviewed,
       reset,
@@ -174,6 +227,8 @@ export function NvoiceProvider({ children }: { children: ReactNode }) {
       postExpected,
       deleteExpected,
       addInvoice,
+      updateInvoice,
+      updateExpected,
       deleteInvoice,
       setReviewed,
       reset,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { placeInvoice } from "@/lib/nvoice/edits";
 import { formatDay, formatMoney, formatSignedMoney } from "@/lib/nvoice/format";
 import { computeSummary, normalizeOrder } from "@/lib/nvoice/matching";
 import { createSampleData } from "@/lib/nvoice/sample";
@@ -111,6 +112,44 @@ describe("matching rules", () => {
     expect(summary.amountAtRisk).toBe(3215 - 325);
     expect(summary.openAlerts).toBe(4);
     expect(summary.totals.over).toBe(1615);
+  });
+});
+
+describe("a new invoice for an order that already has one", () => {
+  it("replaces the current invoice and updates the status", () => {
+    const data = createSampleData();
+    const before = computeSummary(data);
+    const old = before.invoiceResults.find((row) => row.invoice.invoiceNumber === "INV-102");
+    expect(old?.status).toBe("flagged");
+    const expected = old?.expected;
+    if (!old || !expected) throw new Error("sample data changed");
+
+    const placed = placeInvoice(
+      data.invoices,
+      invoice({
+        id: "new",
+        invoiceNumber: "INV-900",
+        order: expected.order.toLowerCase(),
+        customer: expected.customer,
+        amount: expected.amount,
+        due: expected.due,
+      }),
+    );
+    expect(placed.replaced.map((row) => row.invoiceNumber)).toEqual(["INV-102"]);
+    expect(placed.invoices).toHaveLength(data.invoices.length);
+
+    const after = computeSummary({ ...data, invoices: placed.invoices });
+    expect(after.invoiceResults.some((row) => row.invoice.invoiceNumber === "INV-102")).toBe(false);
+    expect(after.invoiceResults.find((row) => row.invoice.id === "new")?.status).toBe("matched");
+    expect(after.openAlerts).toBe(before.openAlerts - 1);
+    expect(after.amountAtRisk).toBe(3215 - 325);
+  });
+
+  it("adds an invoice with no order number without replacing anything", () => {
+    const data = createSampleData();
+    const placed = placeInvoice(data.invoices, invoice({ id: "new", order: null }));
+    expect(placed.replaced).toEqual([]);
+    expect(placed.invoices).toHaveLength(data.invoices.length + 1);
   });
 });
 

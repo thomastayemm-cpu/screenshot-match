@@ -114,24 +114,33 @@ function Invoices() {
           );
           continue;
         }
-        const { invoice, summary: after } = addRef.current({ ...fields, amount });
+        const { invoice, summary: after, replaced } = addRef.current({ ...fields, amount });
         // Let React commit the new invoice before the next file is matched.
         await new Promise((resolve) => setTimeout(resolve, 0));
         const row = after.invoiceResults.find((candidate) => candidate.invoice.id === invoice.id);
         const name = invoice.invoiceNumber ?? file.name;
+        const replacedNote =
+          replaced.length > 0
+            ? [
+                `Replaced the earlier ${replaced.length === 1 ? "invoice" : "invoices"} for ${invoice.order ?? "this order"} (${replaced.map((old) => old.invoiceNumber ?? "no number").join(", ")}).`,
+              ]
+            : [];
         if (!row || row.issues.length === 0) {
           push({
             tone: "success",
             title: `${name} matched ${invoice.order ?? "its order"} — ${formatMoney(invoice.amount)}, no issues.`,
-            details: [],
+            details: replacedNote,
           });
         } else {
           push({
             tone: "alert",
             title: `${name} was flagged — ${row.issues.length} ${row.issues.length === 1 ? "issue" : "issues"} found.`,
-            details: row.issues.map(
-              (issue) => `${issue.label}: expected ${issue.expected}, got ${issue.actual}`,
-            ),
+            details: [
+              ...row.issues.map(
+                (issue) => `${issue.label}: expected ${issue.expected}, got ${issue.actual}`,
+              ),
+              ...replacedNote,
+            ],
           });
         }
       } catch (error) {
@@ -150,7 +159,7 @@ function Invoices() {
 
       <Panel
         title="Upload an invoice PDF"
-        description="AI reads the invoice number, order number, customer, email, total due and due date. Anything it can't find is left blank, never guessed. Uploads are dated today."
+        description="AI reads the invoice number, order number, customer, email, total due and due date. Anything it can't find is left blank, never guessed. Uploads are dated today. An invoice for an order that already has one replaces it."
       >
         <label
           htmlFor="invoice-upload"

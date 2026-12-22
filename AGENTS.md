@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- All matching, totals and alert numbers come from `computeSummary()` in `src/lib/nvoice/matching.ts`; screens never recompute them, so every tab agrees.
+- App data lives in the browser (localStorage) through `NvoiceProvider` in `src/lib/nvoice/store.tsx`; there is no database or sign-in, by request.
+- Invoice PDFs are read in `src/lib/invoice-extract.server.ts`: text is extracted first, then sent to the AI Gateway as untrusted data with a strict schema; missing fields stay null.
+- The Outlook inbox is simulated from the stored invoices; do not add a real mail connection unless asked.
